@@ -48,6 +48,20 @@ const MAX_OPTIONS = 24
 
 interface ModelRow { id: string, name: string }
 
+/**
+ * Short, single-line picker label: drop price parentheticals such as
+ * "(Vultr $0.15/$0.6)" and cap the length, so the dropdown does not wrap
+ * into a tall box on a narrow phone.
+ */
+export function cleanLabel(name: string, fallback: string): string {
+  const stripped = name
+    .replace(/\s*[（(][^()（）]*[)）]/g, m => (/[$¥€]|vultr|inference|usd|per\s*million/i.test(m) ? '' : m))
+    .replace(/\s+/g, ' ')
+    .trim()
+  const text = stripped || name.trim() || fallback
+  return text.length > 44 ? `${text.slice(0, 43)}…` : text
+}
+
 async function catalog(host: PairPanelHost): Promise<{ providers: LlmProviderInfo[], models: Record<string, ModelRow[]> }> {
   const providers: LlmProviderInfo[] = []
   const models: Record<string, ModelRow[]> = {}
@@ -61,7 +75,7 @@ async function catalog(host: PairPanelHost): Promise<{ providers: LlmProviderInf
     }
     if (listed.length === 0) continue
     providers.push(provider)
-    models[provider.id] = listed.slice(0, MAX_OPTIONS).map(m => ({ id: m.id, name: m.name || m.id }))
+    models[provider.id] = listed.slice(0, MAX_OPTIONS).map(m => ({ id: m.id, name: cleanLabel(m.name || m.id, m.id) }))
   }
   return { providers, models }
 }
@@ -96,10 +110,10 @@ export function pairView(_scope: unknown, caps: { components?: string[] } | unde
       ],
     }
   }
-  const roleColumn = (role: 'planner' | 'executor', title: string): Record<string, unknown> => ({
+  const roleSection = (role: 'planner' | 'executor', title: string): Record<string, unknown> => ({
     type: 'stack',
     children: [
-      { type: 'text', text: title },
+      { type: 'text', text: title, style: { size: 'subtitle', weight: 'semibold' } },
       {
         type: 'select',
         label: 'Provider',
@@ -128,9 +142,12 @@ export function pairView(_scope: unknown, caps: { components?: string[] } | unde
     type: 'stack',
     title: 'Planner & Exec',
     children: [
-      { type: 'row', children: [roleColumn('planner', 'Planner'), roleColumn('executor', 'Executor')] },
+      roleSection('planner', 'Planner'),
+      { type: 'divider' },
+      roleSection('executor', 'Executor'),
+      { type: 'divider' },
       { type: 'toggle', label: 'Enable Orchestrator', bind: 'data.enabled', onChange: 'toggle-enabled' },
-      { type: 'text', text: { $: 'data.summary' } },
+      { type: 'text', text: { $: 'data.summary' }, tone: 'muted', style: { size: 'caption' } },
       { type: 'actions', items: [{ label: 'Refresh', action: 'refresh-panel' }] },
     ],
   }
@@ -152,7 +169,7 @@ export function registerDshGoPair(goCtx: unknown, host: PairPanelHost): boolean 
   const data = async (_scope: unknown, emit: (value: unknown) => void): Promise<() => void> => {
     const { providers, models } = await catalog(host)
     const cfg = host.config()
-    const providerOptions = providers.map(p => ({ label: p.name || p.id, value: p.id }))
+    const providerOptions = providers.map(p => ({ label: cleanLabel(p.name || p.id, p.id), value: p.id }))
     const plannerModels = models[cfg.planner.provider] ?? []
     const executorModels = models[cfg.executor.provider] ?? []
     emit({

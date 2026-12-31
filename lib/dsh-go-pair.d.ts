@@ -37,6 +37,12 @@ export interface PairPanelHost {
     };
     mutate(ops: SettingsOp[]): Promise<void>;
 }
+/**
+ * Short, single-line picker label: drop price parentheticals such as
+ * "(Vultr $0.15/$0.6)" and cap the length, so the dropdown does not wrap
+ * into a tall box on a narrow phone.
+ */
+export declare function cleanLabel(name: string, fallback: string): string;
 /** DSH Go view (v2) when the app advertises the v2 inputs, a v1 summary otherwise. */
 export declare function pairView(_scope: unknown, caps: {
     components?: string[];

@@ -1978,15 +1978,17 @@ export default class Orchestrator extends Service {
     // desktop web) skip this silently.
     ;(ctx as unknown as { inject: (deps: string[], cb: (c: unknown) => void) => void }).inject(['dshGo'], (goCtx) => {
       try {
-        const values = baseValues(this.config)
         const registered = registerDshGoPair(goCtx, {
           listProviders: () => this.ctx.llm.listProviders(),
           listModels: provider => this.ctx.llm.listModels(provider),
-          config: () => ({
-            planner: { variant: undefined, ...values.planner } as unknown as { provider: string, model: string, effort: string },
-            executor: { ...values.executor },
-            enabled: values.enabled === true,
-          }),
+          config: () => {
+            const values = baseValues(this.config)
+            return {
+              planner: { provider: values.planner.provider, model: values.planner.model, effort: values.planner.effort },
+              executor: { provider: values.executor.provider, model: values.executor.model, effort: values.executor.effort },
+              enabled: values.enabled === true,
+            }
+          },
           mutate: async (ops) => {
             const settings = this.ctx.get('settings') as { mutate: (ns: string, ops: unknown) => Promise<void> } | undefined
             if (settings === undefined) throw new Error('settings service unavailable')
