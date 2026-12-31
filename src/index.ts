@@ -1987,6 +1987,7 @@ export default class Orchestrator extends Service {
               planner: { provider: values.planner.provider, model: values.planner.model, effort: values.planner.effort },
               executor: { provider: values.executor.provider, model: values.executor.model, effort: values.executor.effort },
               enabled: values.enabled === true,
+              combos: Object.keys(this.config.combos.get() ?? {}),
             }
           },
           mutate: async (ops) => {

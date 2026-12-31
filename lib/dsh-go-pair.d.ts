@@ -34,6 +34,7 @@ export interface PairPanelHost {
             effort: string;
         };
         enabled: boolean;
+        combos: string[];
     };
     mutate(ops: SettingsOp[]): Promise<void>;
 }

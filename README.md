@@ -11,6 +11,8 @@ This is a fork of [fan56/dsh-orchestrator](https://github.com/fan56/dsh-orchestr
 - **English-first docs and package name** (`@muhib-karim/dsh-orchestrator`), built `lib/` committed so the plugin installs straight from GitHub.
 - **Native DSH Go Planner | Executor panel (`dshGo` manifest + `ctx.dshGo`)** — an **AI Pair** capsule above the composer opens a native sheet with two columns: left **Planner**, right **Executor**. Each column has a **Provider** dropdown, a **Model** dropdown (all models of the host catalog for that provider) and a **Thinking level** dropdown (`Model default`, `Off`, `Minimal`, `Low`, `Medium`, `High`, `Extra high`, `Max`). Picks write the orchestrator config live through `settings.mutate` — no restart, no YAML. A **Refresh** button reloads the catalog; the panel also appears in the chat plugin sheet (`Planner & Exec`). Hosts without the dsh-go bridge simply skip this part.
 
+- **Save as combo** in the AI Pair panel: type a combo name and tap *Save as combo* — the current planner/executor pair is stored in `config.combos.<name>` and appears in the DSH Go model picker as **Orchestrator · <name>** (same as `/orchestrator on <name>`).
+
 ## Install
 
 ```bash

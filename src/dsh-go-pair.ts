@@ -24,6 +24,7 @@ export interface PairPanelHost {
     planner: { provider: string, model: string, effort: string }
     executor: { provider: string, model: string, effort: string }
     enabled: boolean
+    combos: string[]
   }
   mutate(ops: SettingsOp[]): Promise<void>
 }
@@ -148,6 +149,21 @@ export function pairView(_scope: unknown, caps: { components?: string[] } | unde
       { type: 'divider' },
       { type: 'toggle', label: 'Enable Orchestrator', bind: 'data.enabled', onChange: 'toggle-enabled' },
       { type: 'text', text: { $: 'data.summary' }, tone: 'muted', style: { size: 'caption' } },
+      { type: 'text', text: { $: 'data.combos' }, tone: 'muted', style: { size: 'caption' } },
+      {
+        type: 'form',
+        submit: 'save-combo',
+        submitLabel: 'Save as combo',
+        children: [
+          {
+            type: 'textField',
+            label: 'Combo name',
+            bind: 'data.comboName',
+            placeholder: 'e.g. astra-max',
+            maxLength: 32,
+          },
+        ],
+      },
       { type: 'actions', items: [{ label: 'Refresh', action: 'refresh-panel' }] },
     ],
   }
@@ -185,6 +201,8 @@ export function registerDshGoPair(goCtx: unknown, host: PairPanelHost): boolean 
       executorEffort: cfg.executor.effort === '' ? 'default' : cfg.executor.effort,
       effortOptions: EFFORT_CHOICES.map(c => ({ label: c.label, value: c.value })),
       enabled: cfg.enabled,
+      comboName: '',
+      combos: cfg.combos.length === 0 ? 'No saved combos yet.' : `Saved combos: ${cfg.combos.join(', ')}`,
       summary: `${cfg.enabled ? 'On' : 'Off'} · Planner: ${routeText(cfg.planner)} · Executor: ${routeText(cfg.executor)}`,
     })
     return () => {}
@@ -244,6 +262,26 @@ export function registerDshGoPair(goCtx: unknown, host: PairPanelHost): boolean 
       return { refresh: true }
     },
     'refresh-panel': () => ({ refresh: true }),
+    'save-combo': async (_s, e) => {
+      const values = (e as { value?: { values?: Record<string, unknown> } } | undefined)?.value?.values ?? {}
+      const raw = values['data.comboName']
+      const name = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+      if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(name) || name === 'orchestrator') {
+        return { toast: 'Name: a-z, 0-9, hyphen (not orchestrator)' }
+      }
+      const cfg = host.config()
+      const combo = {
+        planner: { provider: cfg.planner.provider, model: cfg.planner.model, effort: cfg.planner.effort },
+        executor: { provider: cfg.executor.provider, model: cfg.executor.model, effort: cfg.executor.effort },
+      }
+      try {
+        await host.mutate([{ op: 'set', path: ['combos', name], value: combo }])
+      } catch (error) {
+        return { toast: `Save failed: ${error instanceof Error ? error.message : String(error)}`.slice(0, 40) }
+      }
+      const text = `Saved combo: ${name}`
+      return [{ type: 'toast', text: text.slice(0, 40) }, { type: 'refresh', id: 'model-pair' }]
+    },
   }
 
   service.on('pair-open', () => ({ open: 'panel:model-pair' }))
