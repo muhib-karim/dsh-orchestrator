@@ -34,7 +34,19 @@ export interface PairPanelHost {
             effort: string;
         };
         enabled: boolean;
-        combos: string[];
+        /** Saved named combos, keyed by bare name, with their routes. */
+        combos: Record<string, {
+            planner: {
+                provider: string;
+                model: string;
+                effort: string;
+            };
+            executor: {
+                provider: string;
+                model: string;
+                effort: string;
+            };
+        }>;
     };
     mutate(ops: SettingsOp[]): Promise<void>;
 }

@@ -433,6 +433,19 @@ function comboName(model: string): string {
   return model === DEFAULT_COMBO ? 'Orchestrator' : `Orchestrator · ${model.slice(COMBO_PREFIX.length)}`
 }
 
+/** Short `provider/model · effort` label for one side of a combo. */
+function routeLabel(route: { provider: string, model: string, effort: string } | undefined): string {
+  if (route === undefined || route.provider === '' || route.model === '') return '—'
+  const effort = route.effort === undefined || route.effort === '' ? '' : ` · ${route.effort}`
+  return `${route.provider}/${route.model}${effort}`
+}
+
+/** Picker description of a virtual model: the planner → executor pair behind it. */
+function comboDescription(values: ConfigValues | undefined): string | undefined {
+  if (values === undefined) return undefined
+  return `Planner ${routeLabel(values.planner)} → Executor ${routeLabel(values.executor)}`
+}
+
 /** Bare combination names accepted by the model-menu picker (same口径 as the client regex). */
 const COMBO_NAME = /^[a-z0-9][a-z0-9-]{0,31}$/
 
@@ -598,11 +611,18 @@ export class OrchestratorAdapter extends LlmAdapter {
 
   override listModels(_provider: string): Promise<readonly LlmModelInfo[]> {
     if (!this.global().enabled) return Promise.resolve([])
-    const models: LlmModelInfo[] = [{ provider: ROUTE, id: DEFAULT_COMBO, name: comboName(DEFAULT_COMBO) }]
+    const withDescription = (entry: LlmModelInfo, values: ConfigValues | undefined): LlmModelInfo => {
+      const description = comboDescription(values)
+      return description === undefined ? entry : { ...entry, description }
+    }
+    const models: LlmModelInfo[] = [
+      withDescription({ provider: ROUTE, id: DEFAULT_COMBO, name: comboName(DEFAULT_COMBO) }, this.global()),
+    ]
     for (const name of Object.keys(this.config.combos.get() ?? {})) {
       if (name === DEFAULT_COMBO || !COMBO_NAME.test(name)) continue
       const id = `${COMBO_PREFIX}${name}`
-      if (usableRoutes(comboValues(this.config, id))) models.push({ provider: ROUTE, id, name: comboName(id) })
+      const values = comboValues(this.config, id)
+      if (usableRoutes(values)) models.push(withDescription({ provider: ROUTE, id, name: comboName(id) }, values))
     }
     return Promise.resolve(models)
   }
@@ -1983,17 +2003,27 @@ export default class Orchestrator extends Service {
           listModels: provider => this.ctx.llm.listModels(provider),
           config: () => {
             const values = baseValues(this.config)
+            const combos: Record<string, { planner: { provider: string, model: string, effort: string }, executor: { provider: string, model: string, effort: string } }> = {}
+            for (const [name, combo] of Object.entries(this.config.combos.get() ?? {})) {
+              combos[name] = {
+                planner: { provider: combo.planner.provider, model: combo.planner.model, effort: combo.planner.effort },
+                executor: { provider: combo.executor.provider, model: combo.executor.model, effort: combo.executor.effort },
+              }
+            }
             return {
               planner: { provider: values.planner.provider, model: values.planner.model, effort: values.planner.effort },
               executor: { provider: values.executor.provider, model: values.executor.model, effort: values.executor.effort },
               enabled: values.enabled === true,
-              combos: Object.keys(this.config.combos.get() ?? {}),
+              combos,
             }
           },
           mutate: async (ops) => {
             const settings = this.ctx.get('settings') as { mutate: (ns: string, ops: unknown) => Promise<void> } | undefined
             if (settings === undefined) throw new Error('settings service unavailable')
             await settings.mutate(CONFIG_NAMESPACE, ops)
+            // The virtual provider's model list (combos, descriptions, the enable
+            // switch) just changed: tell every client to reload the catalog.
+            this.ctx.emit('llm/models-updated', ROUTE)
           },
         })
         if (!registered) ctx.logger.warn('dsh-orchestrator: dshGo panel not registered')

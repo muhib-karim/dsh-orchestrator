@@ -24,7 +24,11 @@ export interface PairPanelHost {
     planner: { provider: string, model: string, effort: string }
     executor: { provider: string, model: string, effort: string }
     enabled: boolean
-    combos: string[]
+    /** Saved named combos, keyed by bare name, with their routes. */
+    combos: Record<string, {
+      planner: { provider: string, model: string, effort: string }
+      executor: { provider: string, model: string, effort: string }
+    }>
   }
   mutate(ops: SettingsOp[]): Promise<void>
 }
@@ -46,6 +50,9 @@ const EFFORT_CHOICES: ReadonlyArray<{ value: string, label: string }> = [
 const EFFORT_VALUES = new Set(EFFORT_CHOICES.map(c => c.value))
 
 const MAX_OPTIONS = 24
+
+/** Bare combination name accepted by the picker and `/orchestrator on <name>`. */
+const COMBO_NAME = /^[a-z0-9][a-z0-9-]{0,31}$/
 
 interface ModelRow { id: string, name: string }
 
@@ -88,6 +95,20 @@ function optionList(roles: ReadonlyArray<ModelRow>): Array<{ label: string, valu
 function effortWire(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
   return EFFORT_VALUES.has(value) ? value : undefined
+}
+
+/** Read one text-field value from a form submit event, whichever shape the host sends. */
+function formField(event: unknown, key: string): unknown {
+  const value = (event as { value?: unknown } | undefined)?.value
+  if (value === null || value === undefined || typeof value !== 'object') return undefined
+  const outer = value as Record<string, unknown>
+  for (const source of [outer.values, outer.fields, outer.data, outer]) {
+    if (source === null || typeof source !== 'object') continue
+    const record = source as Record<string, unknown>
+    if (record[`data.${key}`] !== undefined) return record[`data.${key}`]
+    if (record[key] !== undefined) return record[key]
+  }
+  return undefined
 }
 
 function routeText(route: { provider: string, model: string, effort: string }): string {
@@ -149,11 +170,12 @@ export function pairView(_scope: unknown, caps: { components?: string[] } | unde
       { type: 'divider' },
       { type: 'toggle', label: 'Enable Orchestrator', bind: 'data.enabled', onChange: 'toggle-enabled' },
       { type: 'text', text: { $: 'data.summary' }, tone: 'muted', style: { size: 'caption' } },
-      { type: 'text', text: { $: 'data.combos' }, tone: 'muted', style: { size: 'caption' } },
+      { type: 'text', text: 'Combinations — tap to activate', style: { size: 'subtitle', weight: 'semibold' } },
+      { type: 'list', items: { $: 'data.comboRows' } },
       {
         type: 'form',
         submit: 'save-combo',
-        submitLabel: 'Save as combo',
+        submitLabel: 'Save combo',
         children: [
           {
             type: 'textField',
@@ -188,6 +210,24 @@ export function registerDshGoPair(goCtx: unknown, host: PairPanelHost): boolean 
     const providerOptions = providers.map(p => ({ label: cleanLabel(p.name || p.id, p.id), value: p.id }))
     const plannerModels = models[cfg.planner.provider] ?? []
     const executorModels = models[cfg.executor.provider] ?? []
+    const pairText = (pair: { planner: { provider: string, model: string, effort: string }, executor: { provider: string, model: string, effort: string } }): string => {
+      const side = (r: { provider: string, model: string, effort: string }): string => r.provider === '' || r.model === '' ? '—' : `${r.provider}/${r.model}${r.effort === '' ? '' : ` · ${r.effort}`}`
+      return `${side(pair.planner)} → ${side(pair.executor)}`
+    }
+    const comboRows = [
+      {
+        title: 'orchestrator (default)',
+        subtitle: pairText({ planner: cfg.planner, executor: cfg.executor }),
+        trailing: 'Activate',
+        action: { id: 'activate-combo', args: { name: 'orchestrator' } },
+      },
+      ...Object.entries(cfg.combos).map(([name, pair]) => ({
+        title: name,
+        subtitle: pairText(pair),
+        trailing: 'Activate',
+        action: { id: 'activate-combo', args: { name } },
+      })),
+    ]
     emit({
       plannerProvider: cfg.planner.provider,
       plannerProviderOptions: providerOptions,
@@ -202,7 +242,8 @@ export function registerDshGoPair(goCtx: unknown, host: PairPanelHost): boolean 
       effortOptions: EFFORT_CHOICES.map(c => ({ label: c.label, value: c.value })),
       enabled: cfg.enabled,
       comboName: '',
-      combos: cfg.combos.length === 0 ? 'No saved combos yet.' : `Saved combos: ${cfg.combos.join(', ')}`,
+      comboRows,
+      combos: Object.keys(cfg.combos).length === 0 ? 'No saved combos yet.' : `Saved combos: ${Object.keys(cfg.combos).join(', ')}`,
       summary: `${cfg.enabled ? 'On' : 'Off'} · Planner: ${routeText(cfg.planner)} · Executor: ${routeText(cfg.executor)}`,
     })
     return () => {}
@@ -262,11 +303,32 @@ export function registerDshGoPair(goCtx: unknown, host: PairPanelHost): boolean 
       return { refresh: true }
     },
     'refresh-panel': () => ({ refresh: true }),
-    'save-combo': async (_s, e) => {
-      const values = (e as { value?: { values?: Record<string, unknown> } } | undefined)?.value?.values ?? {}
-      const raw = values['data.comboName']
+    'activate-combo': async (_s, e) => {
+      const value = (e as { value?: unknown } | undefined)?.value
+      const raw = value !== null && value !== undefined && typeof value === 'object'
+        ? (value as Record<string, unknown>).name
+        : value
       const name = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
-      if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(name) || name === 'orchestrator') {
+      const isDefault = name === 'orchestrator'
+      if (name === '' || (!isDefault && (!COMBO_NAME.test(name) || host.config().combos[name] === undefined))) {
+        return { toast: 'Unknown combination' }
+      }
+      if (!host.config().enabled) {
+        try {
+          await host.mutate([{ op: 'set', path: ['enabled'], value: true }])
+        } catch (error) {
+          return { toast: `Enable failed: ${error instanceof Error ? error.message : String(error)}`.slice(0, 40) }
+        }
+      }
+      return {
+        command: { name: 'orchestrator', args: isDefault ? 'on' : `on ${name}` },
+        toast: `Activating ${name}`.slice(0, 40),
+      }
+    },
+    'save-combo': async (_s, e) => {
+      const raw = formField(e, 'comboName')
+      const name = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+      if (!COMBO_NAME.test(name) || name === 'orchestrator') {
         return { toast: 'Name: a-z, 0-9, hyphen (not orchestrator)' }
       }
       const cfg = host.config()
