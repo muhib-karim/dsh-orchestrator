@@ -23,7 +23,7 @@ The **installed** client in the web profile is **1.2.0**, which hardcodes the
 phase for a live card to `null`:
 
 ```js
-// web profile, @aiwayds/dsh-orchestrator@1.2.0, client/index.js:2944
+// web profile, @muhib-karim/dsh-orchestrator@1.2.0, client/index.js:2944
 const phase = closed ? phaseOf(data) : null
 ```
 

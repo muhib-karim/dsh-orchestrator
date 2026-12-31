@@ -156,7 +156,7 @@ interface Draft {
 }
 type Translate = (key: string, params?: Record<string, unknown>) => string
 
-const ROW_KEY = '@aiwayds/dsh-orchestrator#dsh-orchestrator'
+const ROW_KEY = '@muhib-karim/dsh-orchestrator#dsh-orchestrator'
 
 /** A fake `t` that returns the key so assertions never depend on copy. */
 const t: Translate = (key) => key
@@ -384,7 +384,7 @@ const { __test } = mod
 
 describe('client bundle contract', () => {
   it('loads under the package name so the loader attaches it to the bundle row', () => {
-    assert.equal(id, '@aiwayds/dsh-orchestrator')
+    assert.equal(id, '@muhib-karim/dsh-orchestrator')
     // connection is read via ctx.get, not injected, so surfaces without it still load the bundle.
     assert.deepEqual(mod.inject, ['slots', 'locale', 'remote', 'remote.models', 'remote.session', 'uiConversation'])
   })
@@ -396,7 +396,7 @@ describe('client bundle contract', () => {
     assert.equal(registrations.length, 9)
     assert.equal(registrations[0]?.options.name, 'plugins.row.config')
     assert.equal(registrations[0]?.options.key, ROW_KEY)
-    assert.equal(registrations[0]?.options.key, `${'@aiwayds/dsh-orchestrator'}#${'dsh-orchestrator'}`)
+    assert.equal(registrations[0]?.options.key, `${'@muhib-karim/dsh-orchestrator'}#${'dsh-orchestrator'}`)
     assert.equal(registrations[0]?.options.locale, 'dshOrchestrator')
     assert.equal(typeof registrations[0]?.Component, 'function')
     const chatKeys = registrations
@@ -431,7 +431,7 @@ describe('client bundle contract', () => {
   it('keeps the row key in sync with the bundle patch row id', () => {
     const patch = readFileSync(new URL('../../cordis.patch.yml', import.meta.url), 'utf8')
     assert.match(patch, /id: dsh-orchestrator/)
-    assert.equal(__test.ROW_KEY, `@aiwayds/dsh-orchestrator#dsh-orchestrator`)
+    assert.equal(__test.ROW_KEY, `@muhib-karim/dsh-orchestrator#dsh-orchestrator`)
   })
 })
 

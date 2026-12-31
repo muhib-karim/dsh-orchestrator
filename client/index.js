@@ -16,7 +16,7 @@
  * host, so an accepted write hot-reloads the plugin without a remount.
  */
 window.__ModuleLoader__.load({
-  id: '@aiwayds/dsh-orchestrator',
+  id: '@muhib-karim/dsh-orchestrator',
   factory(require) {
     'use strict'
     const React = require('react')
@@ -41,7 +41,7 @@ window.__ModuleLoader__.load({
     /** Main-panel key and sidebar entry id: one id, so the row opens the panel the sidebar names. */
     const PANEL_ID = 'orchestrator'
     /** Key the Plugins page dispatches for this bundle's row (see cordis.patch.yml). */
-    const ROW_KEY = '@aiwayds/dsh-orchestrator#dsh-orchestrator'
+    const ROW_KEY = '@muhib-karim/dsh-orchestrator#dsh-orchestrator'
     /** The plugin's own virtual route; a role must never point at it. */
     const VIRTUAL = 'dsh-orchestrator'
     /** Scope sentinel for the global layer; workspace scopes are absolute paths. */

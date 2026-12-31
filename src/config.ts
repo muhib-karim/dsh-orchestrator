@@ -149,18 +149,48 @@ const OverrideRoute = z.object({
   effort: z.string(),
 })
 
+/**
+ * DSH Go native settings: a model id field carrying this `extra` metadata gets
+ * a model picker row next to its sibling provider field, opening the app's
+ * native model sheet. The plain text fields stay editable.
+ */
+const DSH_GO_MODEL_META = { 'dsh-go/model': { providerField: 'provider' } }
+
+/**
+ * Thinking levels offered for a route. The allowed ids differ per model
+ * (for example DeepSeek V4.1 accepts `off`..`max`, GPT-6 starts at `low`);
+ * an unsupported level is rejected by the provider when the step runs.
+ * The empty value keeps the model's own default.
+ */
+const EFFORT_CHOICES = ['', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+
+const EFFORT_LABELS: Record<string, string> = {
+  '': 'Model default',
+  off: 'Off',
+  minimal: 'Minimal',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra high',
+  max: 'Max',
+}
+
+const EffortUnion = z.union(EFFORT_CHOICES.map(value => z.const(value).description(EFFORT_LABELS[value])))
+// Typed as a plain string so existing RouteConfig / ComboConfig code keeps compiling.
+const EffortSchema = EffortUnion as unknown as ReturnType<typeof z.string>
+
 /** Route schema shared by the top-level default combo and named combos. */
 const RouteSchema = z.object({
-  provider: z.string().default('').volatile(),
-  model: z.string().default('').volatile(),
-  effort: z.string().default('').volatile(),
+  provider: z.string().default('').description('Provider').volatile(),
+  model: z.string().default('').description('Model').extra('extra', DSH_GO_MODEL_META).volatile(),
+  effort: EffortSchema.default('').description('Thinking level').volatile(),
 })
 
 /** Plain fields: the enclosing `combos` dict is already volatile. */
 const ComboRouteSchema = z.object({
-  provider: z.string().default(''),
-  model: z.string().default(''),
-  effort: z.string().default(''),
+  provider: z.string().default('').description('Provider'),
+  model: z.string().default('').description('Model').extra('extra', DSH_GO_MODEL_META),
+  effort: EffortSchema.default('').description('Thinking level'),
 })
 
 const ComboSchema = z.object({
