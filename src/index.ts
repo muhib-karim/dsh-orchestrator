@@ -93,6 +93,7 @@ import type { LlmCatalog, WizardValues } from './wizard.js'
 import { modelQuestions, opsFromAnswers, parseRoutePick, pick, routeQuestions } from './wizard.js'
 import { askStyleFromCategories, DECISION_STYLE_ASK_TIMEOUT_MS, decisionStyleQuestion, decisionStyleText, decisionStyleUnanswered, styleFromAnswers, styleFromAskStyle, styleFromFirstAsk } from './decision-style.js'
 import type { DecisionStyle } from './decision-style.js'
+import { registerDshGoPair } from './dsh-go-pair.js'
 
 export { COMBO_PREFIX, Config, DEFAULT_COMBO } from './config.js'
 export type { ComboConfig, Config as OrchestratorConfig } from './config.js'
@@ -1970,6 +1971,32 @@ export default class Orchestrator extends Service {
         input: { hint: '[on [combo]|off|status|config]' },
         handler: (invocation) => this.command(invocation.agent, invocation.rawInput.trim(), invocation.signal),
       })
+    })
+
+    // DSH Go native panel (two-column Planner | Executor picker). Only on
+    // hosts carrying the dsh-go bridge's `dshGo` service; other hosts (CLI,
+    // desktop web) skip this silently.
+    ;(ctx as unknown as { inject: (deps: string[], cb: (c: unknown) => void) => void }).inject(['dshGo'], (goCtx) => {
+      try {
+        const values = baseValues(this.config)
+        const registered = registerDshGoPair(goCtx, {
+          listProviders: () => this.ctx.llm.listProviders(),
+          listModels: provider => this.ctx.llm.listModels(provider),
+          config: () => ({
+            planner: { variant: undefined, ...values.planner } as unknown as { provider: string, model: string, effort: string },
+            executor: { ...values.executor },
+            enabled: values.enabled === true,
+          }),
+          mutate: async (ops) => {
+            const settings = this.ctx.get('settings') as { mutate: (ns: string, ops: unknown) => Promise<void> } | undefined
+            if (settings === undefined) throw new Error('settings service unavailable')
+            await settings.mutate(CONFIG_NAMESPACE, ops)
+          },
+        })
+        if (!registered) ctx.logger.warn('dsh-orchestrator: dshGo panel not registered')
+      } catch (error: unknown) {
+        ctx.logger.warn('dsh-orchestrator: dshGo panel registration failed: %o', error)
+      }
     })
 
     // The dock's quota chip reads provider plan usage through one exact /api

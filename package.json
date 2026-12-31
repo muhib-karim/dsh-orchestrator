@@ -157,5 +157,39 @@
   "license": "Apache-2.0",
   "publishConfig": {
     "access": "public"
+  },
+  "dshGo": {
+    "v": 1,
+    "title": {
+      "en": "Orchestrator",
+      "zh": "Orchestrator"
+    },
+    "icon": "model",
+    "contributes": {
+      "composer.actions": [
+        {
+          "id": "pair-open",
+          "label": {
+            "en": "AI Pair",
+            "zh": "AI Pair"
+          },
+          "icon": "model"
+        }
+      ],
+      "panels": [
+        {
+          "id": "model-pair",
+          "title": {
+            "en": "Planner & Exec",
+            "zh": "Planner & Exec"
+          },
+          "icon": "model",
+          "placement": [
+            "chat.panel"
+          ],
+          "presentation": "sheet"
+        }
+      ]
+    }
   }
 }
